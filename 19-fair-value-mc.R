@@ -39,7 +39,7 @@ pool_cf <- aggregate_cashflows(asset_cf, pool_assets, deal_structure,
 oas_result <- calculate_oas(pool_assets, rate_paths, prepay_mod,
                             market_price = 100, deal_structure = deal_structure,
                             verbose = FALSE)
-oas_result$oas            # ~221 bps
+oas_result$oas            # ~254 bps
 
 
 ## ---- 02: §19.12.2 Path-Level NPV via `oasr::calculate_present_value`  (qmd line 339) -

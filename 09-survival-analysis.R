@@ -17,17 +17,18 @@ ggsurvplot(fit_km, xlab = "Months", ylab = "Survival",
 
 ## ---- 02: §9.4 Cox Proportional Hazards  (qmd line 117) -------------------------------
 
-# Loan age is the timescale, so the covariates are origination-time
-# characteristics: a covariate that is itself a function of elapsed
-# time is collinear with the risk set and the partial likelihood
-# will not converge.
+# Loan age is the timescale, so the covariates are fixed per loan
+# (coupon_rate is the floating coupon in the loan's last observed
+# month): a covariate that is itself a function of elapsed time is
+# collinear with the risk set and the partial likelihood will not
+# converge.
 fit_cox <- coxph(Surv(loan_age, event) ~ coupon_rate +
                    log(orig_balance) + factor(sector_grp),
                  data = loan_panel)
 summary(fit_cox)
 
 
-## ---- 03: §9.6 Time-Varying Covariates  (qmd line 183) --------------------------------
+## ---- 03: §9.6 Time-Varying Covariates  (qmd line 184) --------------------------------
 
 # Original: one row per loan
 # Converted: one row per (loan, covariate interval)
@@ -50,7 +51,7 @@ loan_long <- tmerge(data1 = loan_long, data2 = loan_monthly_covariates,
 fit_tv <- coxph(Surv(tstart, tstop, event) ~ coupon_t + prime_t, data = loan_long)
 
 
-## ---- 04: §9.8 Discrete-Time Hazard via Logit/Cloglog  (qmd line 274) -----------------
+## ---- 04: §9.8 Discrete-Time Hazard via Logit/Cloglog  (qmd line 275) -----------------
 
 # Long-format loan-month panel: one row per loan-month at risk, with the
 # month's event flag and the time-varying index level
@@ -59,12 +60,12 @@ loan_monthly_long <- transform(monthly_panel,
                                prime_t = prime)
 
 # Discrete-time logit hazard
-fit_logit <- glm(event ~ coupon + age + sector + prime_t,
+fit_logit <- glm(event ~ coupon + age + factor(sector) + prime_t,
                  family = binomial(link = "logit"),
                  data = loan_monthly_long)
 
 
-## ---- 05: §9.9 Censoring and Left Truncation  (qmd line 299) --------------------------
+## ---- 05: §9.9 Censoring and Left Truncation  (qmd line 300) --------------------------
 
 # The sample panel carries the delayed-entry fields: entry_age is the
 # loan's age when the observation window opens, exit_age its age at the
@@ -72,7 +73,7 @@ fit_logit <- glm(event ~ coupon + age + sector + prime_t,
 with(loan_panel, Surv(time = entry_age, time2 = exit_age, event = event))
 
 
-## ---- 06: §9.13 Worked Example: Cox Model for Loan-Pool Prepayment  (qmd line 352) ----
+## ---- 06: §9.13 Worked Example: Cox Model for Loan-Pool Prepayment  (qmd line 353) ----
 
 library(survival)
 
@@ -83,7 +84,7 @@ library(survival)
 fit <- coxph(
   Surv(entry_age, exit_age, prepay_event) ~
     coupon + balance_log + factor(sector) +
-    pspline(age_at_start, df = 4),   # flexible seasoning
+    pspline(age_at_start, df = 4),   # seasoning at window entry
   data = loan_panel
 )
 
@@ -91,7 +92,7 @@ summary(fit)
 # Output: coefficients, standard errors, hazard ratios, concordance
 
 
-## ---- 07: §9.13 Worked Example: Cox Model for Loan-Pool Prepayment  (qmd line 378) ----
+## ---- 07: §9.13 Worked Example: Cox Model for Loan-Pool Prepayment  (qmd line 379) ----
 
 # Schoenfeld residuals
 cox.zph(fit)   # global test of proportional hazards
@@ -100,7 +101,7 @@ cox.zph(fit)   # global test of proportional hazards
 concordance(fit)   # typically 0.65-0.72 for good loan-prepayment models
 
 
-## ---- 08: §9.15.1 Kaplan-Meier with Stratification  (qmd line 421) --------------------
+## ---- 08: §9.15.1 Kaplan-Meier with Stratification  (qmd line 422) --------------------
 
 library(survival)
 library(survminer)
@@ -114,7 +115,7 @@ ggsurvplot(km, data = loan_panel, conf.int = TRUE,
 survdiff(Surv(loan_age, event) ~ sector, data = loan_panel)
 
 
-## ---- 09: §9.15.2 Cox Proportional-Hazards  (qmd line 436) ----------------------------
+## ---- 09: §9.15.2 Cox Proportional-Hazards  (qmd line 437) ----------------------------
 
 fit_cox <- coxph(
   Surv(loan_age, event) ~ coupon + log(balance) + factor(sector) +
@@ -125,7 +126,7 @@ summary(fit_cox)
 exp(coef(fit_cox))    # hazard ratios
 
 
-## ---- 10: §9.15.3 Diagnostic Residuals  (qmd line 448) --------------------------------
+## ---- 10: §9.15.3 Diagnostic Residuals  (qmd line 449) --------------------------------
 
 # Schoenfeld residuals: PH assumption check
 library(survminer)
@@ -144,7 +145,7 @@ ggplot(data.frame(coupon = loan_panel$coupon, residual = mart),
   theme_minimal()
 
 
-## ---- 11: §9.15.4 Parametric Survival via flexsurv  (qmd line 468) --------------------
+## ---- 11: §9.15.4 Parametric Survival via flexsurv  (qmd line 469) --------------------
 
 library(flexsurv)
 
@@ -160,7 +161,7 @@ fit_gengamma <- flexsurvreg(
 AIC(fit_weibull, fit_gengamma)
 
 
-## ---- 12: §9.15.5 Discrete-Time Hazard via cloglog  (qmd line 485) --------------------
+## ---- 12: §9.15.5 Discrete-Time Hazard via cloglog  (qmd line 486) --------------------
 
 library(splines)   # for ns()
 
@@ -175,7 +176,7 @@ summary(fit_dt)
 monthly_panel$smm_hat <- predict(fit_dt, type = "response")
 
 
-## ---- 13: §9.15.6 Competing Risks with cmprsk  (qmd line 501) -------------------------
+## ---- 13: §9.15.6 Competing Risks with cmprsk  (qmd line 502) -------------------------
 
 library(cmprsk)
 
@@ -188,7 +189,7 @@ fit_fg <- crr(ftime = loan_panel$loan_age,
 summary(fit_fg)
 
 
-## ---- 14: §9.15.7 Time-Varying Covariates via tmerge  (qmd line 515) ------------------
+## ---- 14: §9.15.7 Time-Varying Covariates via tmerge  (qmd line 516) ------------------
 
 monthly_covariates <- with(monthly_panel,
   data.frame(loan_id, month_id = age, prime_value = prime))
@@ -202,7 +203,7 @@ loan_long <- tmerge(data1 = loan_long, data2 = monthly_covariates,
                     id = loan_id,
                     prime_t = tdc(month_id, prime_value))
 
-fit_tv <- coxph(Surv(tstart, tstop, event) ~ prime_t + sector,
+fit_tv <- coxph(Surv(tstart, tstop, event) ~ prime_t + factor(sector),
                 data = loan_long)
 
 

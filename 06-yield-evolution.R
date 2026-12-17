@@ -75,7 +75,7 @@ scenario_output <- list(
   n_months      = T_max,
   maturities    = mats,
   metadata      = list(
-    generator_version = "dnsr 0.4.1",
+    generator_version = paste("dnsr", packageVersion("dnsr")),
     seed              = 42,
     timestamp         = Sys.time()
   )
@@ -91,7 +91,7 @@ yield_paths <- list()
 for (i in seq_along(mats)) {
   yield_paths[[as.character(mats[i])]] <- t(sim$yields[, i, ])
 }
-str(yield_paths[["10"]])     # n_paths x n_months
+str(yield_paths[["10"]])     # n_paths x (n_months + 1)
 
 
 ## ---- 09: §6.13.2 Constructing Reference Rates  (qmd line 284) ------------------------
@@ -158,9 +158,9 @@ ggplot(fan_data, aes(x = month)) +
 
 ## ---- 13: §6.13.6 Cross-Maturity Consistency Diagnostic  (qmd line 350) ---------------
 
-# 10Y - 2Y spread across paths at horizon = 5 yrs
+# 10Y - 2Y spread across paths at horizon = 5 yrs (column 61 is month 60)
 library(ggplot2)
-spread_5y <- yield_paths[["10"]][, 60] - yield_paths[["2"]][, 60]
+spread_5y <- yield_paths[["10"]][, 61] - yield_paths[["2"]][, 61]
 ggplot(data.frame(spread_bps = spread_5y * 10000), aes(spread_bps)) +
   geom_histogram(bins = 30, fill = "steelblue", colour = "white") +
   labs(title = "10Y-2Y spread distribution at 5 years",
@@ -173,11 +173,11 @@ ggplot(data.frame(spread_bps = spread_5y * 10000), aes(spread_bps)) +
 # Flag explosive paths
 extreme_paths <- which(apply(yield_paths[["10"]], 1,
                               function(p) max(p) > 0.20))
-length(extreme_paths)   # should be tiny fraction of 500
+length(extreme_paths)   # should be a tiny fraction of the paths
 
 # KS test against historical distribution
 panel    <- get_treasury_yield_combined(start_date = "2010-01-01")
-hist_10y <- panel[["10"]] / 100
-ks.test(yield_paths[["10"]][, 1], hist_10y)
+hist_10y <- panel[["10"]]                 # already decimal, like the paths
+ks.test(yield_paths[["10"]][, 361], hist_10y)   # 30-year horizon
 
 

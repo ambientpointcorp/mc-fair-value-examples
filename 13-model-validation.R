@@ -103,7 +103,7 @@ backtest <- function(model_fn, data, time_col = "month_id",
                       train_window = 36, horizon = 1) {
   months <- sort(unique(data[[time_col]]))
   results <- list()
-  for (i in seq(train_window + 1, length(months) - horizon)) {
+  for (i in seq(train_window + 1, length(months) - horizon + 1)) {
     train <- data %>% filter(.data[[time_col]] %in%
                               months[(i - train_window):(i - 1)])
     test  <- data %>% filter(.data[[time_col]] == months[i + horizon - 1])
@@ -123,6 +123,7 @@ psi <- function(actual_vec, expected_vec, n_bins = 10) {
   breaks <- quantile(expected_vec,
                      probs = seq(0, 1, length.out = n_bins + 1),
                      na.rm = TRUE)
+  breaks[c(1, n_bins + 1)] <- c(-Inf, Inf)  # keep values beyond the training range
   e <- table(cut(expected_vec, breaks, include.lowest = TRUE)) /
        length(expected_vec)
   a <- table(cut(actual_vec, breaks, include.lowest = TRUE)) /
@@ -140,7 +141,7 @@ psi_now <- psi(monthly_now$refi_incentive,
 flag <- psi_now > 0.25   # alert threshold
 
 
-## ---- 06: §13.29.5 C-Index for Survival Models  (qmd line 550) ------------------------
+## ---- 06: §13.29.5 C-Index for Survival Models  (qmd line 551) ------------------------
 
 library(survival)
 
@@ -151,7 +152,7 @@ fit_cox <- coxph(Surv(loan_age, event) ~ coupon + balance_log,
 concordance(fit_cox)
 
 
-## ---- 07: §13.29.6 Time-Dependent AUC  (qmd line 562) ---------------------------------
+## ---- 07: §13.29.6 Time-Dependent AUC  (qmd line 563) ---------------------------------
 
 library(survAUC)
 library(survival)
@@ -180,7 +181,7 @@ ggplot(data.frame(month = times_eval, auc = auc_t$auc),
   theme_minimal()
 
 
-## ---- 08: §13.29.7 Reproducibility: Versioning Run Outputs  (qmd line 592) ------------
+## ---- 08: §13.29.7 Reproducibility: Versioning Run Outputs  (qmd line 593) ------------
 
 record_run <- function(model, inputs, outputs) {
   list(
@@ -195,7 +196,7 @@ record_run <- function(model, inputs, outputs) {
 }
 
 
-## ---- 09: §13.29.8 Validation Report Template  (qmd line 608) -------------------------
+## ---- 09: §13.29.8 Validation Report Template  (qmd line 609) -------------------------
 
 build_validation_report <- function(model, train, test,
                                     predictor_cols, backtest_results) {

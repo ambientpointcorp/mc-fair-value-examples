@@ -36,12 +36,16 @@ for (t in 2:n_obs) {
 y_obs <- f %*% t(Lambda) +
   matrix(rnorm(n_obs * length(mats), 0, 5e-4), n_obs)
 
-# Define the DNS state-space model; NA variances are estimated
-mod <- SSModel(y_obs ~ -1 + SSMcustom(Z = Lambda,
+# Define the DNS state-space model; NA variances are estimated.
+# KFAS's transition has no intercept, so the VAR(1) about mu is
+# written for the deviations f_t - mu: Lambda mu comes off the yields
+# here, and mu goes back on the smoothed factors below
+y_dev <- sweep(y_obs, 2, as.vector(Lambda %*% mu))
+mod <- SSModel(y_dev ~ -1 + SSMcustom(Z = Lambda,
                                       T = Phi,
                                       R = diag(3),
                                       Q = diag(NA_real_, 3),
-                                      a1 = mu,
+                                      a1 = rep(0, 3),
                                       P1 = P_init),
                H = diag(NA_real_, length(mats)))
 
@@ -49,18 +53,19 @@ mod <- SSModel(y_obs ~ -1 + SSMcustom(Z = Lambda,
 # updatefn extends the search to Phi for full one-step estimation)
 fit <- fitSSM(mod, inits = rep(log(1e-6), 13), method = "BFGS")
 
-# Extract smoothed factor estimates
+# Extract smoothed factor estimates, with the mean added back
 filt <- KFS(fit$model)
-beta_smoothed <- filt$alphahat
+beta_smoothed <- sweep(filt$alphahat, 2, mu, "+")
 
 
-## ---- 02: §3.3 The Kalman Filter for DNS  (qmd line 127) ------------------------------
+## ---- 02: §3.3 The Kalman Filter for DNS  (qmd line 131) ------------------------------
 
 library(dnsr)
 
 panel <- get_treasury_yield_combined(start_date = "2010-01-01")
 
-# One-step: factors filtered out of the yields, lambda estimated jointly
+# One-step: factors filtered out of the yields. lambda is held fixed
+# here; leaving it at its default, NULL, estimates it jointly instead
 ss <- estimate_dns_state_space(panel, n_days = 500,
                                lambda = ns_lambda(3.5),
                                measurement = "common")
@@ -71,7 +76,7 @@ head(ss$factors)     # smoothed factors, same shape as the two-step betas
 params <- dns_dynamics_to_sim_params(ss)
 
 
-## ---- 03: §3.12 A Typical Calibration Workflow  (qmd line 288) ------------------------
+## ---- 03: §3.12 A Typical Calibration Workflow  (qmd line 293) ------------------------
 
 library(dnsr)
 
@@ -97,7 +102,7 @@ fit <- estimate_dns_dynamics(factors_ts, dt = 1/12)
 saveRDS(fit, "dns_calibrated_params.rds")
 
 
-## ---- 04: §3.15.1 Date-by-Date Fit and Factor Time Series  (qmd line 356) -------------
+## ---- 04: §3.15.1 Date-by-Date Fit and Factor Time Series  (qmd line 361) -------------
 
 library(dnsr)
 library(dplyr); library(purrr); library(tibble)
@@ -120,7 +125,7 @@ ggplot(factor_ts, aes(Date, beta1)) +
   theme_minimal()
 
 
-## ---- 05: §3.15.2 Estimating OU Dynamics  (qmd line 380) ------------------------------
+## ---- 05: §3.15.2 Estimating OU Dynamics  (qmd line 385) ------------------------------
 
 # Subsample month-end factors: daily refits re-measure the same
 # underlying factors with noise, which biases mean-reversion speeds
@@ -145,7 +150,7 @@ ou_fits <- lapply(factor_monthly[, c("beta1","beta2","beta3")],
 ou_fits$beta1
 
 
-## ---- 06: §3.15.3 Multivariate Estimation via `dnsr::estimate_dns_dynamics`  (qmd line 406) -
+## ---- 06: §3.15.3 Multivariate Estimation via `dnsr::estimate_dns_dynamics`  (qmd line 411) -
 
 # Use dnsr's bundled estimator for the full 3x3 system, on the same
 # month-end subsample (factor changes recomputed at the monthly step)
@@ -157,7 +162,7 @@ dynamics <- estimate_dns_dynamics(factor_monthly, dt = 1/12)
 str(dynamics, max.level = 1)   # per-factor kappa/theta/sigma + correlation
 
 
-## ---- 07: §3.15.4 Kalman Filter via KFAS  (qmd line 419) ------------------------------
+## ---- 07: §3.15.4 Kalman Filter via KFAS  (qmd line 424) ------------------------------
 
 library(KFAS)
 
@@ -181,7 +186,7 @@ filt <- KFS(mod)
 # filt$alphahat: smoothed factor estimates
 
 
-## ---- 08: §3.15.5 Forecasting  (qmd line 444) -----------------------------------------
+## ---- 08: §3.15.5 Forecasting  (qmd line 449) -----------------------------------------
 
 # Simple VAR(1) forecast on the month-end factors: 12 steps ahead
 # at the monthly frequency is a one-year horizon

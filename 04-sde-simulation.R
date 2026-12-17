@@ -94,8 +94,8 @@ sim_ou_euler <- function(X0, kappa, theta, sigma, dt, n_steps, n_paths) {
 }
 
 set.seed(42); pe <- sim_ou_euler(0.045, 0.30, 0.04, 0.015, 1/12, 60, 500)
-mean(ps[, 60]) ; mean(pe[, 60])     # both ≈ 0.0411
-sd(ps[, 60])   ; sd(pe[, 60])       # both ≈ 0.019
+mean(ps[, 61]) ; mean(pe[, 61])     # month 60; both ≈ 0.0411
+sd(ps[, 61])   ; sd(pe[, 61])       # both ≈ 0.019
 
 
 ## ---- 05: §4.16.3 Cholesky for Correlated Multivariate  (qmd line 382) ----------------

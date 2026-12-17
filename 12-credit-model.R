@@ -67,9 +67,12 @@ summary(fit_default)
 n_paths <- 500; n_months <- 360
 F_path  <- matrix(rnorm(n_paths * n_months), n_paths, n_months)
 
-# Per-loan hazard with common factor loading
+# Per-loan hazard with common factor loading (one loan per call)
 simulate_default <- function(loan_attrs, F_path, lambda_F = 0.4) {
-  base_h <- predict(fit_default, loan_attrs, type = "expected")
+  # "expected" is the cumulative hazard over the loan's observed age;
+  # dividing by that age gives its average monthly hazard
+  base_h <- predict(fit_default, loan_attrs, type = "expected") /
+            loan_attrs$age_months
   log_h  <- log(base_h) + lambda_F * F_path
   h_path <- exp(log_h)
   smm    <- 1 - exp(-h_path)
@@ -77,7 +80,7 @@ simulate_default <- function(loan_attrs, F_path, lambda_F = 0.4) {
 }
 
 
-## ---- 06: §12.24.6 Recovery Stream Modeling  (qmd line 462) ---------------------------
+## ---- 06: §12.24.6 Recovery Stream Modeling  (qmd line 465) ---------------------------
 
 # credit guaranty + residual recovery
 recovery_stream <- function(default_amount, guaranteed_pct = 0.75,
@@ -92,7 +95,7 @@ recovery_stream <- function(default_amount, guaranteed_pct = 0.75,
 }
 
 
-## ---- 07: §12.24.7 LGD Beta Distribution  (qmd line 478) ------------------------------
+## ---- 07: §12.24.7 LGD Beta Distribution  (qmd line 481) ------------------------------
 
 library(actuar)
 # Calibrate Beta(alpha, beta) to mean and variance of historical LGD
@@ -113,9 +116,10 @@ ggplot(data.frame(lgd = sim_lgd), aes(lgd)) +
   theme_minimal()
 
 
-## ---- 08: §12.24.8 Stress Scenario Default Projection  (qmd line 500) -----------------
+## ---- 08: §12.24.8 Stress Scenario Default Projection  (qmd line 503) -----------------
 
-# CCAR severely-adverse: unemployment +5pp, GDP -7%
+# CCAR severely-adverse: unemployment +5pp, GDP -7% (only the
+# unemployment leg enters this model; it has no GDP covariate)
 stress_data <- loan_panel %>% mutate(state_unemp = state_unemp + 0.05)
 stress_h    <- predict(fit_default, newdata = stress_data,
                        type = "risk")

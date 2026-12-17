@@ -111,11 +111,18 @@ z$z_spread   # in bps
 
 ## ---- 06: §20.14.5 Option Cost via `oasr::calculate_option_cost`  (qmd line 381) ------
 
-opt_cost <- calculate_option_cost(z_spread = z$z_spread, oas = oas_result$oas)
-opt_cost   # bps
+# Option cost compares like with like: an OAS on the same bond-level
+# cashflows, discounted on the same reference-rate spot convention
+oas_matched <- calculate_oas(pool_assets, rate_paths, prepay_mod,
+                             market_price = 104.00,
+                             deal_structure = deal_structure,
+                             discounting = "spot", verbose = FALSE)
+opt_cost <- calculate_option_cost(z_spread = z$z_spread,
+                                  oas = oas_matched$oas)
+opt_cost   # bps; about -7 here, an option benefit
 
 
-## ---- 07: §20.14.6 OAS Sensitivity via `oasr::run_oas_sensitivity`  (qmd line 388) ----
+## ---- 07: §20.14.6 OAS Sensitivity via `oasr::run_oas_sensitivity`  (qmd line 395) ----
 
 sens <- run_oas_sensitivity(
   oas_result        = oas_result,
@@ -126,7 +133,7 @@ sens <- run_oas_sensitivity(
 plot(sens)
 
 
-## ---- 08: §20.14.7 Reporting Packet via `oasr::create_oas_report`  (qmd line 400) -----
+## ---- 08: §20.14.7 Reporting Packet via `oasr::create_oas_report`  (qmd line 407) -----
 
 # Renders via rmarkdown; returns the path to the generated file
 report_path <- create_oas_report(oas_result, output_format = "html",
@@ -134,7 +141,7 @@ report_path <- create_oas_report(oas_result, output_format = "html",
 report_path
 
 
-## ---- 09: §20.14.8 Common Random Numbers (Architectural Note)  (qmd line 409) ---------
+## ---- 09: §20.14.8 Common Random Numbers (Architectural Note)  (qmd line 416) ---------
 
 # oasr accepts the rate_paths object directly, so common-random-numbers
 # is achieved by reusing the same rate_paths across OAS attempts.

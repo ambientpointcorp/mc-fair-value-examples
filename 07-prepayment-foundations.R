@@ -54,14 +54,12 @@ ggsurvplot(km_fit, fun = "event", conf.int = TRUE,
            xlab = "Loan age (months)",
            ylab = "Cumulative prepay incidence")
 
-# Smoothed monthly hazard estimate
-hazards <- with(loan_panel,
-                tapply(prepay_event, loan_age, mean, na.rm = TRUE))
-smm_curve <- data.frame(age = as.numeric(names(hazards)),
-                        smm = hazards)
+# Monthly hazard estimate: prepayments / loans at risk at each age
+smm_curve <- data.frame(age = km_fit$time,
+                        smm = km_fit$n.event / km_fit$n.risk)
 
 
-## ---- 05: §7.14.6 Burnout Tracking  (qmd line 303) ------------------------------------
+## ---- 05: §7.14.6 Burnout Tracking  (qmd line 301) ------------------------------------
 
 # Simulated Prime paths (Chapter 6): [path x month]
 set.seed(42)

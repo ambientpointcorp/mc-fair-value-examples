@@ -54,9 +54,12 @@ bootstrap_zero <- function(par_yields, maturities, dt = 0.5) {
 
 bootstrap_zero(par_yields = c(0.045, 0.046, 0.047, 0.048, 0.050),
                maturities = c(0.5, 1.0, 1.5, 2.0, 2.5))
+# `zero` is continuously compounded and `par` semi-annual, which is why
+# `zero` prints below `par`. Restated semi-annually, 2 * (exp(zero/2) - 1),
+# each zero is at or above its par yield, as an upward-sloping curve implies
 
 
-## ---- 03: §1.14.3 Quick Pipeline Sketch  (qmd line 300) -------------------------------
+## ---- 03: §1.14.3 Quick Pipeline Sketch  (qmd line 303) -------------------------------
 
 # A minimal four-stage pipeline call using real package functions
 library(dnsr); library(oasr)

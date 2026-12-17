@@ -23,8 +23,9 @@ rate_paths  <- simulate_rates(
 prepay_mod  <- prepayment_model(type = "cpr_cdr", base_cpr = 0.06,
                                 base_cdr = 0.01, recovery_rate = 0.65)
 
-# The streaming aggregation pattern. oasr returns month 0 alongside the
-# n_months projected periods, so the accumulator carries n_months + 1
+# The streaming aggregation pattern. simulate_rates() keeps the t = 0
+# rate as a column, so the credit vectors, and oasr's projection, run
+# n_months + 1 monthly periods and the accumulator carries n_months + 1
 # columns.
 cf_pool_path <- matrix(0, nrow = n_paths, ncol = n_months + 1)
 
@@ -33,7 +34,7 @@ cf_pool_path <- matrix(0, nrow = n_paths, ncol = n_months + 1)
 project_single_loan_all_paths <- function(loan_i, rate_paths, prepay_mod) {
   cv <- calculate_credit_vectors(loan_i, rate_paths, prepay_mod)
   cf <- project_cashflows(loan_i, cv)
-  t(sapply(cf, function(x) x[, 9, 1]))   # [n_paths x n_months]
+  t(sapply(cf, function(x) x[, 9, 1]))   # [n_paths x (n_months + 1)]
 }
 
 for (i in seq_len(n_loans)) {
@@ -45,7 +46,7 @@ for (i in seq_len(n_loans)) {
 }
 
 
-## ---- 02: §17.5.2 Vectorization Over Paths  (qmd line 133) ----------------------------
+## ---- 02: §17.5.2 Vectorization Over Paths  (qmd line 134) ----------------------------
 
 # One loan, one month, all paths: balance, coupon and remaining term are
 # path vectors (coupon varies by path on a floating-rate loan)
@@ -65,7 +66,7 @@ P_paths   <- psched * (1 - SMM_paths - MDR_paths)
 B_next    <- B_t_paths - P_paths - VP_paths - D_paths
 
 
-## ---- 03: §17.5.3 Parallelization Patterns  (qmd line 158) ----------------------------
+## ---- 03: §17.5.3 Parallelization Patterns  (qmd line 159) ----------------------------
 
 library(future.apply)
 library(future); library(future.apply)
@@ -77,7 +78,7 @@ cf_pool_path <- Reduce("+", future_lapply(seq_len(n_loans), function(i) {
 }))
 
 
-## ---- 04: §17.10.1 Weighted-Average Summaries  (qmd line 239) -------------------------
+## ---- 04: §17.10.1 Weighted-Average Summaries  (qmd line 240) -------------------------
 
 library(dplyr)
 
@@ -94,7 +95,7 @@ pool_summaries <- loan_tape %>%
 pool_summaries
 
 
-## ---- 05: §17.10.2 Stratification by Coupon Stack  (qmd line 257) ---------------------
+## ---- 05: §17.10.2 Stratification by Coupon Stack  (qmd line 258) ---------------------
 
 loan_tape %>%
   mutate(coupon_bucket = cut(coupon,
@@ -105,7 +106,7 @@ loan_tape %>%
             pct = balance / sum(loan_tape$current_balance))
 
 
-## ---- 06: §17.10.3 Memory-Optimized Pool Aggregation via `oasr`  (qmd line 269) -------
+## ---- 06: §17.10.3 Memory-Optimized Pool Aggregation via `oasr`  (qmd line 270) -------
 
 # oasr::project_cashflows runs loan-level projection with optional
 # parallel execution; aggregate_cashflows reduces to pool/tranche level
@@ -118,7 +119,7 @@ loan_cfs  <- project_cashflows(pool_assets, credit_v,
 pool_cf   <- aggregate_cashflows(loan_cfs, pool_assets, deal_structure)
 
 
-## ---- 07: §17.10.4 Parallel Aggregation with `future.apply` (Custom Loop)  (qmd line 283) -
+## ---- 07: §17.10.4 Parallel Aggregation with `future.apply` (Custom Loop)  (qmd line 284) -
 
 library(future.apply)
 library(future); library(future.apply)
@@ -134,7 +135,7 @@ per_loan_cf <- function(i) {
 loan_cfs_par <- future_lapply(seq_len(nrow(pool_assets)), per_loan_cf)
 
 
-## ---- 08: §17.10.5 Representative-Line Approximation (User Helper)  (qmd line 300) ----
+## ---- 08: §17.10.5 Representative-Line Approximation (User Helper)  (qmd line 301) ----
 
 # Helper: synthetic single-loan asset built from WAC/WAM/WALA
 # (columns follow the oasr asset_data convention)
@@ -155,7 +156,7 @@ rep_cf    <- project_cashflows(rep_asset, rep_cv,
                                 reference_rates = ref_rates)
 
 
-## ---- 09: §17.10.6 Convergence Diagnostic  (qmd line 322) -----------------------------
+## ---- 09: §17.10.6 Convergence Diagnostic  (qmd line 323) -----------------------------
 
 running_mean <- function(npv_paths) cumsum(npv_paths) / seq_along(npv_paths)
 running_se   <- function(npv_paths) {
@@ -165,8 +166,11 @@ running_se   <- function(npv_paths) {
 
 library(ggplot2)
 
-# Path-level NPVs from the pool projection above
-npv_paths <- colSums(t(cf_pool_path) * 1)   # one NPV draw per path
+# Path-level NPVs from the pool projection above: discount each path's
+# cashflows along its own simulated short rate (the 3-month yield)
+short_rate <- rate_paths$yield_paths[["0.25"]]           # [n_paths x (n_months + 1)]
+disc       <- exp(-t(apply(short_rate / 12, 1, cumsum)))  # monthly discount factors
+npv_paths  <- rowSums(cf_pool_path * disc)                # one NPV draw per path
 
 conv_df <- data.frame(path = seq_along(npv_paths),
                       mean = running_mean(npv_paths),
@@ -180,8 +184,8 @@ ggplot(conv_df, aes(path, se)) +
   geom_line() +
   scale_x_log10() +
   scale_y_log10() +
-  geom_abline(intercept = 0, slope = -0.5,
-              colour = "red") +   # expected -1/2 slope
+  geom_abline(intercept = log10(sd(npv_paths)), slope = -0.5,
+              colour = "red") +   # expected -1/2 slope: sd / sqrt(N)
   labs(x = "Paths (log)", y = "Running SE (log)") +
   theme_minimal()
 

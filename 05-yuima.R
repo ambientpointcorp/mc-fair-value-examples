@@ -54,7 +54,7 @@ yuima_sim <- yuima::simulate(
   space.discretized = FALSE,
   increment.L    = NULL,
   increment.W    = NULL,
-  method         = "euler"    # or "Thinning" for jump-driven models
+  method         = "euler"    # the only scheme for diffusions
 )
 
 
@@ -68,7 +68,7 @@ corr   <- matrix(c(1, -0.35, 0.20,
                    -0.35, 1, -0.40,
                    0.20, -0.40, 1), 3, 3)
 
-# Drift string: e.g., "0.08*0.04 - 0.08*beta1"
+# Drift string: e.g., "0.080000*0.040000 - 0.080000*beta1"
 drift <- sprintf("%f*%f - %f*%s",
                  kappa, theta, kappa, c("beta1","beta2","beta3"))
 
@@ -112,6 +112,7 @@ sim <- simulate_dns_yield_curves(
   params          = dns_dynamics_to_sim_params(dynamics),
   initial_factors = unlist(dns_result$parameters[1, c("beta1","beta2","beta3")]),
   maturities      = c(0.25, 0.5, 1, 2, 3, 5, 7, 10, 20, 30),
+  lambda          = 0.7308,   # the decay rate the factors were fitted with
   time_horizon    = 30,
   n_steps         = 360,
   n_paths         = 500,
@@ -119,7 +120,7 @@ sim <- simulate_dns_yield_curves(
 )
 
 
-## ---- 06: §5.6 DNS Calibration Workflow  (qmd line 178) -------------------------------
+## ---- 06: §5.6 DNS Calibration Workflow  (qmd line 179) -------------------------------
 
 as_of <- Sys.Date()
 
@@ -132,7 +133,7 @@ calib <- get_calibrated_dns_params(
 )
 
 
-## ---- 07: §5.14 A Worked End-to-End Example  (qmd line 303) ---------------------------
+## ---- 07: §5.14 A Worked End-to-End Example  (qmd line 304) ---------------------------
 
 library(dnsr)
 library(yuima)
@@ -142,14 +143,17 @@ library(yuima)
 calib <- get_calibrated_dns_params(lookback_days = 1250,
                                     lambda = ns_lambda(3.5))
 
-# 2. Build the YUIMA model
-yuima_mod <- dns_to_yuima_model(calib$params)
+# 2. Build the YUIMA model (unname: the check on the correlation
+#    matrix rejects dimnames and would fall back to the identity)
+yuima_mod <- dns_to_yuima_model(calib$params,
+                                correlation = unname(calib$params$correlation))
 
 # 3. Set sampling
 sampling <- setSampling(Initial = 0, Terminal = 30, n = 360)
 
-# 4. Simulate
-sim_result <- simulate(yuima_mod, sampling = sampling)
+# 4. Simulate from today's factors (the model's own xinit is zero)
+sim_result <- simulate(yuima_mod, sampling = sampling,
+                       xinit = calib$initial_factors)
 
 # 5. Extract factors and compute yields
 maturities   <- c(0.25, 0.5, 1, 2, 3, 5, 7, 10, 20, 30)
@@ -165,7 +169,7 @@ plot_simulated_factors(factor_sim)
 colMeans(factor_sim$factors[361, , ])   # long-run means vs calib$params$theta
 
 
-## ---- 08: §5.17.1 Building a YUIMA Model from DNS Parameters  (qmd line 373) ----------
+## ---- 08: §5.17.1 Building a YUIMA Model from DNS Parameters  (qmd line 377) ----------
 
 library(yuima)
 library(dnsr)
@@ -189,7 +193,7 @@ mod <- setModel(drift = drift,
                 xinit = c(0.04, -0.01, 0.01))
 
 
-## ---- 09: §5.17.2 Simulation  (qmd line 398) ------------------------------------------
+## ---- 09: §5.17.2 Simulation  (qmd line 402) ------------------------------------------
 
 samp <- setSampling(Initial = 0, Terminal = 30, n = 360)
 sim  <- simulate(mod, sampling = samp,
@@ -206,7 +210,7 @@ ggplot(factors_df, aes(Index, Value, colour = Series)) +
   theme_minimal()
 
 
-## ---- 10: §5.17.3 One-Call DNS Pipeline via `dnsr::simulate_dns_yield_curves`  (qmd line 416) -
+## ---- 10: §5.17.3 One-Call DNS Pipeline via `dnsr::simulate_dns_yield_curves`  (qmd line 420) -
 
 sim_full <- simulate_dns_yield_curves(
   params          = dns_dynamics_to_sim_params(dynamics),
@@ -220,20 +224,21 @@ sim_full <- simulate_dns_yield_curves(
 dim(sim_full$yields)  # [time, maturity, path]
 
 
-## ---- 11: §5.17.4 Stationarity Diagnostic  (qmd line 431) -----------------------------
+## ---- 11: §5.17.4 Stationarity Diagnostic  (qmd line 435) -----------------------------
 
 # Long-run mean and variance check (factors stored alongside yields)
 factors_long <- sim_full$factors    # [time, path, factor]
 # terminal row (the time grid has n_steps + 1 points)
 final_state  <- factors_long[361, , ]
-colMeans(final_state)
+colMeans(final_state)             # vs sim_full$params$theta
 apply(final_state, 2, sd)
 
-# Compare to theoretical stationary distribution
-expected_sd <- sigma / sqrt(2 * kappa)
+# Compare to the theoretical stationary distribution of the parameters
+# that were simulated (the calibrated set, not the illustrative values)
+expected_sd <- with(sim_full$params, sigma / sqrt(2 * kappa))
 
 
-## ---- 12: §5.17.5 QMLE Estimation via `dnsr::estimate_dns_parameters_yuima`  (qmd line 445) -
+## ---- 12: §5.17.5 QMLE Estimation via `dnsr::estimate_dns_parameters_yuima`  (qmd line 450) -
 
 # dnsr wraps yuima's qmle for DNS factor dynamics; estimated on the
 # same month-end factor series as Step 3 of the pipeline
@@ -245,7 +250,7 @@ qmle_fit$estimated_params
 summary(qmle_fit$fit_result)   # QMLE estimates with standard errors
 
 
-## ---- 13: §5.17.6 Level-Shifting (User Helper)  (qmd line 458) ------------------------
+## ---- 13: §5.17.6 Level-Shifting (User Helper)  (qmd line 463) ------------------------
 
 # Helper: anchor simulated curves to observed market rates at t=0
 # (not in package — illustrative)

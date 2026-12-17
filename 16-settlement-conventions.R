@@ -36,6 +36,8 @@ settle <- function(cf_path_time, coupon_dates, T_s, conventions) {
 accrued_interest <- function(B_factor, coupon, T_settle, T_last_coupon,
                               basis = "ACT/360") {
   d_accr <- as.numeric(T_settle - T_last_coupon)
+  # 30/360 approximated by capping actual days at 30: exact when the
+  # period crosses no month-end other than a 30-day month's
   factor <- switch(basis,
                    "30/360"  = pmin(d_accr, 30) / 360,
                    "ACT/360" = d_accr / 360,
@@ -49,7 +51,7 @@ accrued_interest(B_factor = 10e6, coupon = 0.0825,
                  T_last_coupon = as.Date("2026-04-25"))
 
 
-## ---- 03: §16.13.2 Clean / Dirty Price Conversion  (qmd line 229) ---------------------
+## ---- 03: §16.13.2 Clean / Dirty Price Conversion  (qmd line 231) ---------------------
 
 quote_prices <- function(NPV, AI, par_balance) {
   list(
@@ -60,7 +62,7 @@ quote_prices <- function(NPV, AI, par_balance) {
 }
 
 
-## ---- 04: §16.13.3 Settlement Logic  (qmd line 241) -----------------------------------
+## ---- 04: §16.13.3 Settlement Logic  (qmd line 243) -----------------------------------
 
 library(oasr)
 
@@ -86,10 +88,12 @@ settle <- function(cf_path_time, coupon_dates, T_s, conventions) {
 }
 
 
-## ---- 05: §16.13.4 Holiday Roll Convention  (qmd line 268) ----------------------------
+## ---- 05: §16.13.4 Holiday Roll Convention  (qmd line 270) ----------------------------
 
 library(bizdays)
 
+# Weekends only; pass the SIFMA/NYSE holiday dates via `holidays =`
+# for a full calendar
 create.calendar("UnitedStates/NYSE", weekdays = c("saturday","sunday"))
 
 next_business_day <- function(d) {
@@ -101,14 +105,14 @@ next_business_day <- function(d) {
 next_business_day(as.Date("2026-04-26"))   # Sunday -> Monday
 
 
-## ---- 06: §16.13.5 T+N Cycle Settlement Date  (qmd line 284) --------------------------
+## ---- 06: §16.13.5 T+N Cycle Settlement Date  (qmd line 288) --------------------------
 
 trade_to_settle <- function(trade_date, T_plus = 2) {
   add.bizdays(trade_date, T_plus, "UnitedStates/NYSE")
 }
 
 
-## ---- 07: §16.13.6 Day-Count Comparison  (qmd line 292) -------------------------------
+## ---- 07: §16.13.6 Day-Count Comparison  (qmd line 296) -------------------------------
 
 basis_compare <- function(start, end) {
   d <- as.numeric(end - start)

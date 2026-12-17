@@ -141,18 +141,21 @@ gamma_swaption <- function(notional, vol, expiry, tenor) {
 }
 
 convexity <- sum(dc$convexity * w)   # value-weighted pool convexity
+# The sample pool's convexity is positive, so target_gamma comes out
+# negative: there is no short-option exposure for a long straddle to offset
 target_gamma <- -convexity * V0
 straddle_size <- target_gamma / gamma_swaption(1, vol = 0.20,
                                                 expiry = 1,
                                                 tenor = 5)
 
 
-## ---- 07: §22.17.6 P&L Attribution Under Hedge  (qmd line 383) ------------------------
+## ---- 07: §22.17.6 P&L Attribution Under Hedge  (qmd line 385) ------------------------
 
 attribute_hedged_pnl <- function(pnl_pool, pnl_hedge, sens, mkt) {
   total_pnl <- pnl_pool + pnl_hedge
   parts <- list(
-    duration_resid = -sens$D * mkt$parallel * V0 + sum(hedge_dv01),
+    duration_resid = -sens$D * mkt$parallel * V0 -
+      sum(hedge_dv01 %*% hedge_notionals) * mkt$parallel * 10000,
     convexity      = 0.5 * sens$C * mkt$parallel^2 * V0,
     spread         = -sens$Dspr * mkt$spread * V0
   )
@@ -162,7 +165,7 @@ attribute_hedged_pnl <- function(pnl_pool, pnl_hedge, sens, mkt) {
 }
 
 
-## ---- 08: §22.17.7 VaR and Expected Shortfall  (qmd line 399) -------------------------
+## ---- 08: §22.17.7 VaR and Expected Shortfall  (qmd line 402) -------------------------
 
 library(PerformanceAnalytics)
 
@@ -185,7 +188,7 @@ VaR(scenario_pnl / V0, p = 0.95,  method = "historical")
 ES(scenario_pnl / V0,  p = 0.975, method = "historical")
 
 
-## ---- 09: §22.17.8 Dynamic Rebalancing  (qmd line 423) --------------------------------
+## ---- 09: §22.17.8 Dynamic Rebalancing  (qmd line 426) --------------------------------
 
 needs_rebalance <- function(current_dur, target_dur,
                              threshold = 0.20) {
@@ -203,7 +206,7 @@ if (needs_rebalance(current_dur, 0)) {
 }
 
 
-## ---- 10: §22.17.9 Hedge Effectiveness Test (ASC 815)  (qmd line 442) -----------------
+## ---- 10: §22.17.9 Hedge Effectiveness Test (ASC 815)  (qmd line 445) -----------------
 
 test_hedge_effectiveness <- function(pnl_pool, pnl_hedge,
                                       threshold = 0.80) {

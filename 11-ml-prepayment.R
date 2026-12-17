@@ -139,8 +139,10 @@ library(lightgbm)
 
 predictor_cols <- c("refi_incentive", "age", "balance_log",
                     "macro_index")
-X_train <- as.matrix(monthly_panel[, predictor_cols])
-y_train <- monthly_panel$prepay_event
+# Fit on 2018-2022 only, so the 2023+ months stay out of sample
+is_train <- monthly_panel$year <= 2022
+X_train <- as.matrix(monthly_panel[is_train, predictor_cols])
+y_train <- monthly_panel$prepay_event[is_train]
 dtrain  <- lgb.Dataset(X_train, label = y_train)
 
 params <- list(
@@ -154,13 +156,16 @@ params <- list(
   bagging_freq      = 5
 )
 
+# Blocked k-fold: each fold is one calendar year, not a random draw
+year_folds <- split(seq_len(nrow(X_train)),
+                    monthly_panel$year[is_train])
 cv <- lgb.cv(params, dtrain, nrounds = 2000,
-             nfold = 5, early_stopping_rounds = 50)
+             folds = year_folds, early_stopping_rounds = 50)
 best_iter <- cv$best_iter
 model <- lgb.train(params, dtrain, nrounds = best_iter)
 
 
-## ---- 07: §11.19.3 XGBoost Alternative  (qmd line 510) --------------------------------
+## ---- 07: §11.19.3 XGBoost Alternative  (qmd line 515) --------------------------------
 
 library(xgboost)
 # xgboost needs its own DMatrix objects; the lightgbm Datasets above
@@ -175,7 +180,7 @@ xgb_fit  <- xgb.train(
 )
 
 
-## ---- 08: §11.19.4 SHAP Values  (qmd line 526) ----------------------------------------
+## ---- 08: §11.19.4 SHAP Values  (qmd line 531) ----------------------------------------
 
 library(shapviz)
 
@@ -184,7 +189,7 @@ sv_importance(shap, kind = "beeswarm")
 sv_dependence(shap, "refi_incentive", color_var = "age")
 
 
-## ---- 09: §11.19.5 Calibration with Platt Scaling  (qmd line 536) ---------------------
+## ---- 09: §11.19.5 Calibration with Platt Scaling  (qmd line 541) ---------------------
 
 # Held-out set (lightgbm predicts on a matrix, not a data frame)
 preds_val <- predict(model, as.matrix(X_val))
@@ -192,7 +197,7 @@ calib_fit <- glm(y_val ~ preds_val, family = binomial)
 preds_calibrated <- predict(calib_fit, type = "response")
 
 
-## ---- 10: §11.19.6 Class Imbalance with Weighted Loss  (qmd line 545) -----------------
+## ---- 10: §11.19.6 Class Imbalance with Weighted Loss  (qmd line 550) -----------------
 
 class_weights <- ifelse(y_train == 1,
                          sum(y_train == 0) / sum(y_train == 1),
@@ -200,7 +205,7 @@ class_weights <- ifelse(y_train == 1,
 dtrain <- lgb.Dataset(X_train, label = y_train, weight = class_weights)
 
 
-## ---- 11: §11.19.7 Tidymodels Workflow  (qmd line 554) --------------------------------
+## ---- 11: §11.19.7 Tidymodels Workflow  (qmd line 559) --------------------------------
 
 library(tidymodels)
 library(bonsai)      # provides the lightgbm engine for parsnip
@@ -235,13 +240,15 @@ best <- select_best(res, metric = "roc_auc")
 final <- finalize_workflow(wf, best) %>% fit(train)
 
 
-## ---- 12: §11.19.8 Population Stability Index  (qmd line 590) -------------------------
+## ---- 12: §11.19.8 Population Stability Index  (qmd line 595) -------------------------
 
 psi <- function(actual, expected, n_bins = 10) {
   breaks <- quantile(expected, probs = seq(0, 1, length.out = n_bins + 1))
+  breaks[c(1, n_bins + 1)] <- c(-Inf, Inf)  # keep values beyond the training range
   e_bins <- table(cut(expected, breaks, include.lowest = TRUE)) / length(expected)
   a_bins <- table(cut(actual,   breaks, include.lowest = TRUE)) / length(actual)
-  sum((a_bins - e_bins) * log(a_bins / e_bins), na.rm = TRUE)
+  # floor empty bins so the log stays finite
+  sum((a_bins - e_bins) * log((a_bins + 1e-6) / (e_bins + 1e-6)))
 }
 
 psi(actual   = monthly_panel$refi_incentive[monthly_panel$year >= 2024],

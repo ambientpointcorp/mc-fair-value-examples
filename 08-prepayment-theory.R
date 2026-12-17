@@ -8,7 +8,7 @@
 
 # Three forms of incentive
 spread_incentive <- function(c, r_ref) c - r_ref
-ratio_incentive  <- function(c, r_ref) log(c / r_ref)
+ratio_incentive  <- function(c, r_ref) log(c / r_ref)   # log ratio: > 0 in the money
 pv_incentive     <- function(c, r_ref, B, tau, dt = 1/12) {
   pmt_old <- B * (c * dt) / (1 - (1 + c * dt)^(-tau))
   pmt_new <- B * (r_ref * dt) / (1 - (1 + r_ref * dt)^(-tau))
@@ -70,7 +70,7 @@ effective_cpr <- function(I, cum_I) {
 
 library(dplyr)   # for case_when()
 
-# Adjust refi NPV for prepay penalty in years 1-3
+# Net the prepay penalty in years 1-3 out of the spread incentive
 penalty_schedule <- function(months_seasoned) {
   case_when(
     months_seasoned <= 12 ~ 0.05,

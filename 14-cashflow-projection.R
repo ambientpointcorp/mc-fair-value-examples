@@ -38,7 +38,8 @@ dns_params <- list(
 rate_paths <- simulate_rates(dns_params, n_paths = 1,
                               n_periods = 360, seed = 42)
 
-# Step 1: derive credit vectors (CPR/CDR per path/period)
+# Step 1: derive credit vectors (monthly SMM/MDR per path/period,
+# converted from the model's annual CPR/CDR)
 credit_v <- calculate_credit_vectors(asset_data, rate_paths, prepay_mod)
 
 # Step 2: project loan-level cashflows; reference_rates is the
@@ -49,7 +50,7 @@ cf <- project_cashflows(asset_data, credit_v,
 str(cf)
 
 
-## ---- 02: §14.11.2 Whole-Loan vs IO Cashflow with `project_cashflows_with_io`  (qmd line 317) -
+## ---- 02: §14.11.2 Whole-Loan vs IO Cashflow with `project_cashflows_with_io`  (qmd line 318) -
 
 # Materialize whole-loan + IO components in a single call
 cf_io <- project_cashflows_with_io(asset_data, credit_v,
@@ -57,7 +58,7 @@ cf_io <- project_cashflows_with_io(asset_data, credit_v,
 # cf_io contains additional IO-strip cashflow component
 
 
-## ---- 03: §14.11.3 Balance Identity Check (User Helper)  (qmd line 326) ---------------
+## ---- 03: §14.11.3 Balance Identity Check (User Helper)  (qmd line 327) ---------------
 
 # Helper: validate balance recursion on the projected cashflows.
 # Column positions come from cashflow_components(), which returns the
@@ -78,7 +79,7 @@ check_balance_identity <- function(cf_mat, B0) {
 check_balance_identity(cf[[1]][, , 1], asset_data$balance[1])
 
 
-## ---- 04: §14.11.4 Pool-Level Aggregation via `oasr::aggregate_cashflows`  (qmd line 348) -
+## ---- 04: §14.11.4 Pool-Level Aggregation via `oasr::aggregate_cashflows`  (qmd line 349) -
 
 # Build a multi-loan pool
 set.seed(42)
@@ -113,7 +114,7 @@ pool_cf     <- aggregate_cashflows(loan_cfs, pool_assets, deal)
 str(pool_cf, max.level = 1)
 
 
-## ---- 05: §14.11.5 Average Life  (qmd line 384) ---------------------------------------
+## ---- 05: §14.11.5 Average Life  (qmd line 385) ---------------------------------------
 
 # oasr::calculate_average_life produces WAL of the aggregated cashflows
 # (in the tranche-level arrays, column 2 holds principal)

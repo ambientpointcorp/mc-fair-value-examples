@@ -35,17 +35,20 @@ check_identities <- function(proj, tol = 1e-6) {
   bal_rel <- bal_err / pmax(proj$B[, -ncol(proj$B)], 1)
   cash_err <- abs((proj$I + proj$P + proj$VP + proj$R) -
                   (proj$CF_wl + proj$F_svc + proj$F_gty))
+  cash_rel <- cash_err / pmax(proj$I, 1)
   list(
     max_bal_rel  = max(bal_rel),
-    max_cash_rel = max(cash_err / pmax(proj$I, 1)),
-    pass         = max(bal_rel) < tol && max(cash_err) < tol
+    max_cash_rel = max(cash_rel),
+    pass         = max(bal_rel) < tol && max(cash_rel) < tol
   )
 }
 
 
-## ---- 03: §18.12.2 Deterministic Cross-Check via `oasr::project_cashflows`  (qmd line 276) -
+## ---- 03: §18.12.2 Deterministic Cross-Check via `oasr::project_cashflows`  (qmd line 277) -
 
-# Run oasr with zero prepay/default to compare against closed form
+# Run oasr with zero prepay/default to compare against closed form,
+# for an unseasoned loan (age 0): oasr sizes the level payment on the
+# original balance and term, which then equal balance and term here
 deterministic_check <- function(asset_data, tol = 1e-8) {
   prepay_zero <- prepayment_model(type = "cpr_cdr",
                                    base_cpr = 0, base_cdr = 0)
@@ -59,11 +62,11 @@ deterministic_check <- function(asset_data, tol = 1e-8) {
 
   # oasr cashflow columns: 2 = scheduled principal, 7 = interest
   payment <- cf[, 2] + cf[, 7]
-  max(abs(payment[seq_len(n - 1)] - pmt)) < tol
+  max(abs(payment[seq_len(n - 1)] / pmt - 1)) < tol   # relative tolerance
 }
 
 
-## ---- 04: §18.12.3 Servicer Tape Reconciliation  (qmd line 297) -----------------------
+## ---- 04: §18.12.3 Servicer Tape Reconciliation  (qmd line 300) -----------------------
 
 reconcile_servicer <- function(engine_cf, servicer_cf) {
   diff <- engine_cf - servicer_cf
@@ -75,7 +78,7 @@ reconcile_servicer <- function(engine_cf, servicer_cf) {
 }
 
 
-## ---- 05: §18.12.4 WAL, Macaulay Duration, Convexity  (qmd line 310) ------------------
+## ---- 05: §18.12.4 WAL, Macaulay Duration, Convexity  (qmd line 313) ------------------
 
 compute_wal <- function(cf_path, principal_only = TRUE) {
   if (principal_only) cf_path <- cf_path$P + cf_path$VP + cf_path$R
@@ -94,7 +97,7 @@ modified_convexity <- function(cf, t, ytm) {
 }
 
 
-## ---- 06: §18.12.5 Market-Platform Output Comparison  (qmd line 330) ------------------
+## ---- 06: §18.12.5 Market-Platform Output Comparison  (qmd line 333) ------------------
 
 platform_compare <- function(engine_clean, platform_clean,
                              engine_wal, platform_wal) {
@@ -107,7 +110,7 @@ platform_compare <- function(engine_clean, platform_clean,
 }
 
 
-## ---- 07: §18.12.6 Run-Time Profiling  (qmd line 344) ---------------------------------
+## ---- 07: §18.12.6 Run-Time Profiling  (qmd line 347) ---------------------------------
 
 library(profvis)
 
@@ -128,7 +131,7 @@ p <- profvis({
 # print(p) opens the interactive flame graph
 
 
-## ---- 08: §18.12.7 Dashboard  (qmd line 366) ------------------------------------------
+## ---- 08: §18.12.7 Dashboard  (qmd line 369) ------------------------------------------
 
 print_diagnostics <- function(pool_id, run_results) {
   cat("Pool:", pool_id, "\n")
